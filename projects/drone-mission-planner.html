@@ -208,11 +208,12 @@ section p{color:var(--text);opacity:.88}
       <div class="terminal-code">Destination: (10000 x, 5500 y)
 Distance (m): 11412.71m
 Speed: 25 m/s
-Flight Time: 456.51s
+Flight Time: 913.02s
 Battery Consumption: 25 mAh/s
-Required Battery: 11412.71 mAh
+Required Battery: 22825.42 mAh
 Available Battery: 20000 mAh
-Mission Feasible: True
+Mission Feasible: False
+Battery Shortfall: 2825.42 mAh
 
 Mission saved to mission_log.txt</div>
     </div>
@@ -275,7 +276,6 @@ Mission saved to mission_log.txt</div>
     ['x','y'].forEach(function(k){
       var v=parseFloat(inputs[k].value);
       if(inputs[k].value.trim()===''||isNaN(v)){setError(k,'Required');valid=false;}
-      else if(v<0){setError(k,'Must be positive');valid=false;}
       else vals[k]=v;
     });
     ['speed','battery','consumption'].forEach(function(k){
@@ -289,9 +289,12 @@ Mission saved to mission_log.txt</div>
 
   function drawFlightPath(x,y,distance){
     var pad=40,w=400,h=300,drawW=w-pad*2,drawH=h-pad*2;
+    var hasNeg=x<0||y<0;
+    var ox=hasNeg?w/2:pad+20,oy=hasNeg?h/2:h-pad-20;
+    var maxSpanX=hasNeg?drawW/2-15:w-pad-15-ox;
+    var maxSpanY=hasNeg?drawH/2-15:oy-(pad+15);
     var maxCoord=Math.max(Math.abs(x),Math.abs(y),1);
-    var scale=Math.min(drawW,drawH)/(maxCoord*1.2);
-    var ox=pad+20,oy=h-pad-20;
+    var scale=Math.min(maxSpanX,maxSpanY)/(maxCoord*1.1);
     var dx=Math.max(pad+10,Math.min(w-pad-10,ox+x*scale));
     var dy=Math.max(pad+10,Math.min(h-pad-10,oy-y*scale));
     var midX=(ox+dx)/2,midY=(oy+dy)/2;

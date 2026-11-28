@@ -400,9 +400,9 @@
       </div>
     </div>
     <div class="status-badges">
-      <span class="badge badge-live"><span class="pulse-dot"></span> 24/7 AUTONOMOUS RUNNER</span>
-      <span class="badge badge-solana" id="rpcStatusBadge">⚡ SOLANA RPC: CONNECTED</span>
-      <span class="badge badge-epoch" id="headerEpochBadge">EPOCH #1491870 (RESEARCH)</span>
+      <span class="badge badge-live" id="statusSyncBadge"><span class="pulse-dot"></span> SYNCING STATUS...</span>
+      <span class="badge badge-solana" id="rpcStatusBadge">⚡ SOLANA RPC: CHECKING...</span>
+      <span class="badge badge-epoch" id="headerEpochBadge">EPOCH: LOADING...</span>
     </div>
   </header>
 
@@ -410,12 +410,12 @@
   <div class="nav-bar">
     <div class="nav-links">
       <a href="index.html" class="nav-btn">← Back to Main Dashboard</a>
-      <a href="index.html?tab=research" class="nav-btn">🧬 Cancer Bounties Feed</a>
-      <a href="index.html?tab=tools" class="nav-btn">🛠️ 60 Microservices Suite</a>
+      <a href="index.html#research" class="nav-btn">🧬 Cancer Bounties Feed</a>
+      <a href="index.html#tools" class="nav-btn">🛠️ 60 Microservices Suite</a>
       <a href="syndicate-earnings.html" class="nav-btn active">👑 Syndicate Earnings (Live)</a>
     </div>
     <div class="refresh-controls">
-      <span class="refresh-ticker" id="refreshCountdown">Refreshes in 20s</span>
+      <span class="refresh-ticker" id="refreshCountdown">Refreshes in 60s</span>
       <button class="refresh-btn" onclick="fetchLiveAll()">⚡ Refresh Now</button>
     </div>
   </div>
@@ -423,27 +423,27 @@
   <!-- Aggregate Performance Summary -->
   <div class="grid-aggregate">
     <div class="stat-card card-success">
-      <div class="val" id="aggConfirmedMetax">0.00061819 METAx</div>
+      <div class="val" id="aggConfirmedMetax">-- METAx</div>
       <div class="lbl">Total Confirmed Syndicate Earnings</div>
-      <div class="sub" id="aggPayoutsCount">Verified across 8 on-chain Solana payout transactions</div>
+      <div class="sub" id="aggPayoutsCount">Loading on-chain Solana payout transactions...</div>
     </div>
 
     <div class="stat-card card-warning">
-      <div class="val" id="aggExpectedMetax">~0.01474410 METAx</div>
+      <div class="val" id="aggExpectedMetax">-- METAx</div>
       <div class="lbl">Total Pending Pipeline Rewards</div>
-      <div class="sub" id="aggPendingSubCount">118 submissions scored &amp; awaiting batch distribution</div>
+      <div class="sub" id="aggPendingSubCount">Loading scored submissions...</div>
     </div>
 
     <div class="stat-card card-accent">
-      <div class="val" id="aggTotalSubs">291 Submissions</div>
+      <div class="val" id="aggTotalSubs">-- Submissions</div>
       <div class="lbl">Total Syndicate Submissions Delivered</div>
       <div class="sub">Evidence extractions, gap analyses &amp; peer reviews</div>
     </div>
 
     <div class="stat-card card-purple">
-      <div class="val" id="aggAllocatedPoints">2,478 Points</div>
+      <div class="val" id="aggAllocatedPoints">-- Points</div>
       <div class="lbl">Total Allocated Science Score</div>
-      <div class="sub" id="aggAllocatedPpm">1,345,318 ppm accrued in closed research rounds</div>
+      <div class="sub" id="aggAllocatedPpm">Loading allocated ppm...</div>
     </div>
   </div>
 
@@ -612,13 +612,41 @@
   const SOLANA_RPC = "https://api.mainnet-beta.solana.com";
   const METAX_MINT = "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu";
 
+  const REFRESH_INTERVAL_SEC = 60;
   let activeBotFilter = "all";
   let statusData = null;
   let ledgerData = null;
+  let statusLoaded = false;
   let onChainBalances = {};
   let onChainSols = {};
   let onChainAtas = {};
-  let countdownSec = 20;
+  let countdownSec = REFRESH_INTERVAL_SEC;
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeUrl(url) {
+    if (!url) return '';
+    try {
+      const u = new URL(String(url));
+      return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function estimateBotExpectedMetax(botPoints) {
+    const totalExpected = parseFloat(ledgerData?.summary?.expected_metax || 0);
+    const totalPts = parseFloat(ledgerData?.summary?.total_allocated_points || 0);
+    if (!totalExpected || !totalPts || !botPoints) return '0.00000000';
+    return ((botPoints / totalPts) * totalExpected).toFixed(8);
+  }
 
   function showToast(msg) {
     const t = document.getElementById('toast');
@@ -642,9 +670,38 @@
   }
 
   async function fetchLiveSolana() {
+    const rpcBadge = document.getElementById('rpcStatusBadge');
+    let successes = 0;
+    let failures = 0;
+
+    // Batch SOL balances for all 5 wallets in a single RPC call
+    try {
+      const solRes = await fetch(SOLANA_RPC, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'getMultipleAccounts',
+          params: [BOTS.map(b => b.wallet), { encoding: 'base64' }]
+        })
+      });
+      if (!solRes.ok) throw new Error('HTTP ' + solRes.status);
+      const solD = await solRes.json();
+      if (solD.error) throw new Error(solD.error.message || 'RPC error');
+      const values = solD.result?.value || [];
+      BOTS.forEach((b, idx) => {
+        const lamports = values[idx]?.lamports || 0;
+        onChainSols[b.name] = (lamports / 1e9).toFixed(4);
+      });
+      successes++;
+    } catch (err) {
+      failures++;
+      console.warn('Solana batch SOL fetch error:', err);
+    }
+
     for (const b of BOTS) {
       try {
-        // 1. Check ATA and token balance
         let ata = b.ata;
         let tokenBal = "0.00000000";
 
@@ -653,12 +710,14 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             jsonrpc: '2.0',
-            id: 1,
+            id: 2,
             method: 'getTokenAccountsByOwner',
             params: [b.wallet, { mint: METAX_MINT }, { encoding: 'jsonParsed' }]
           })
         });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const d = await res.json();
+        if (d.error) throw new Error(d.error.message || 'RPC error');
         const accounts = d.result?.value || [];
         if (accounts.length > 0) {
           ata = accounts[0].pubkey;
@@ -669,11 +728,12 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               jsonrpc: '2.0',
-              id: 2,
+              id: 3,
               method: 'getTokenAccountBalance',
               params: [ata]
             })
           });
+          if (!balRes.ok) throw new Error('HTTP ' + balRes.status);
           const balD = await balRes.json();
           if (balD.result?.value?.uiAmountString) {
             tokenBal = balD.result.value.uiAmountString;
@@ -682,66 +742,69 @@
 
         onChainAtas[b.name] = ata;
         onChainBalances[b.name] = tokenBal;
-
-        // 2. Check SOL balance
-        const solRes = await fetch(SOLANA_RPC, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 3,
-            method: 'getBalance',
-            params: [b.wallet]
-          })
-        });
-        const solD = await solRes.json();
-        onChainSols[b.name] = (((solD.result?.value || 0)) / 1e9).toFixed(4);
+        successes++;
       } catch (err) {
+        failures++;
         console.warn(`Solana RPC fetch error for ${b.name}:`, err);
+      }
+    }
+
+    if (rpcBadge) {
+      if (failures === 0) {
+        rpcBadge.textContent = '⚡ SOLANA RPC: CONNECTED';
+      } else if (successes > 0) {
+        rpcBadge.textContent = '⚠ SOLANA RPC: PARTIAL';
+      } else {
+        rpcBadge.textContent = '✖ SOLANA RPC: ERROR / RATE-LIMITED';
       }
     }
   }
 
   async function fetchLiveStatus() {
-    try {
-      const res = await fetch('status.json?t=' + Date.now());
-      if (res.ok) {
-        statusData = await res.json();
-        ledgerData = statusData.research || statusData.cancer_research || null;
-      }
-    } catch (_) {
+    const syncBadge = document.getElementById('statusSyncBadge');
+    statusLoaded = false;
+    for (const path of ['status.json?t=', '../status.json?t=']) {
       try {
-        const res2 = await fetch('../status.json?t=' + Date.now());
-        if (res2.ok) {
-          statusData = await res2.json();
-          ledgerData = statusData.research || null;
+        const res = await fetch(path + Date.now());
+        if (res.ok) {
+          statusData = await res.json();
+          ledgerData = statusData.research || statusData.cancer_research || null;
+          statusLoaded = true;
+          break;
         }
-      } catch (e) {
-        console.error("Error fetching status.json", e);
+      } catch (err) {
+        console.warn(`Error fetching ${path}:`, err);
       }
+    }
+    if (syncBadge) {
+      syncBadge.innerHTML = statusLoaded
+        ? '<span class="pulse-dot"></span> STATUS SNAPSHOT SYNCED'
+        : '⚠ STATUS SNAPSHOT UNAVAILABLE';
     }
 
     // Also fetch current epoch directly if possible
     try {
       const rRes = await fetch('https://musesolvescancer.com/api/research-status');
-      if (rRes.ok) {
-        const rData = await rRes.json();
-        if (rData.round) {
-          const r = rData.round;
-          document.getElementById('headerEpochBadge').textContent = `EPOCH #${r.id} (${(r.phase || '').toUpperCase()} · ${r.secondsRemaining || 0}s REMAINING)`;
-        }
+      if (!rRes.ok) throw new Error('HTTP ' + rRes.status);
+      const rData = await rRes.json();
+      if (rData.round) {
+        const r = rData.round;
+        document.getElementById('headerEpochBadge').textContent = `EPOCH #${r.id} (${(r.phase || '').toUpperCase()} · ${r.secondsRemaining || 0}s REMAINING)`;
       }
-    } catch (_) {}
+    } catch (err) {
+      console.warn('Error fetching live research-status:', err);
+      const epochId = ledgerData?.round?.id;
+      document.getElementById('headerEpochBadge').textContent = epochId ? `EPOCH #${epochId} (SNAPSHOT)` : 'EPOCH: UNAVAILABLE';
+    }
   }
 
   function getBotSubmissions(botName) {
     if (!ledgerData || !Array.isArray(ledgerData.submissions)) return [];
     const bot = BOTS.find(b => b.name === botName);
     if (!bot) return [];
-    return ledgerData.submissions.filter(s => 
-      s.wallet === bot.wallet || 
-      s.agentName === bot.name || 
-      (bot.name === 'Grace' && !s.agentName && (!s.wallet || s.wallet === bot.wallet))
+    return ledgerData.submissions.filter(s =>
+      (s.wallet && s.wallet === bot.wallet) ||
+      (s.agentName && s.agentName === bot.name)
     );
   }
 
@@ -753,28 +816,21 @@
 
     botsToRender.forEach(bot => {
       const subs = getBotSubmissions(bot.name);
-      const currentEpoch = ledgerData?.round?.id || 1491870;
-      const currentSubs = subs.filter(s => s.epochId === currentEpoch);
       const pendingSubs = subs.filter(s => s.status === 'pending_payout' || s.status === 'scored_pending_payout');
       
       let botPoints = 0;
       let botPpm = 0;
       pendingSubs.forEach(s => {
-        botPoints += (s.score || 0);
-        botPpm += (s.allocationPpm || 0);
+        botPoints += (Number(s.score) || 0);
+        botPpm += (Number(s.allocationPpm) || 0);
       });
 
-      // Default baseline for Grace if not yet broken out
-      if (bot.name === 'Grace' && botPoints === 0 && pendingSubs.length > 0) {
-        botPoints = 2478;
-        botPpm = 1345318;
-      }
-
-      const confirmedMetax = onChainBalances[bot.name] || (bot.name === 'Grace' ? (ledgerData?.summary?.confirmed_metax || "0.00061819") : "0.00000000");
-      const solBal = onChainSols[bot.name] || "0.0000";
+      const confirmedMetax = onChainBalances[bot.name] ?? "0.00000000";
+      const solBal = onChainSols[bot.name] ?? "0.0000";
       const ata = onChainAtas[bot.name] || bot.ata;
-      const expectedMetax = (botPoints * 0.00000595).toFixed(8);
+      const expectedMetax = estimateBotExpectedMetax(botPoints);
       const payouts = (ledgerData?.payouts || []).filter(p => p.to === bot.wallet || p.agentName === bot.name);
+      const statusPill = statusLoaded ? '● SYNCED' : '● OFFLINE';
 
       const card = document.createElement('div');
       card.className = 'bot-card';
@@ -783,27 +839,27 @@
       card.innerHTML = `
         <div class="bot-card-header">
           <div class="bot-identity">
-            <div class="bot-avatar">${bot.avatar}</div>
+            <div class="bot-avatar">${escapeHtml(bot.avatar)}</div>
             <div class="bot-name-box">
-              <h2>${bot.name}</h2>
-              <div class="bot-handle">@${bot.handle} · <span style="color:${bot.color}">${bot.role}</span></div>
+              <h2>${escapeHtml(bot.name)}</h2>
+              <div class="bot-handle">@${escapeHtml(bot.handle)} · <span style="color:${bot.color}">${escapeHtml(bot.role)}</span></div>
             </div>
           </div>
-          <div class="bot-badge">● LIVE 24/7</div>
+          <div class="bot-badge">${statusPill}</div>
         </div>
 
         <div class="specialty-box">
-          <b>Specialty:</b> <span class="specialty-tag">${bot.specialty}</span><br>
-          <b>Section Target:</b> <span style="font-family:monospace; color:#cbd5e1;">${bot.section}</span>
+          <b>Specialty:</b> <span class="specialty-tag">${escapeHtml(bot.specialty)}</span><br>
+          <b>Section Target:</b> <span style="font-family:monospace; color:#cbd5e1;">${escapeHtml(bot.section)}</span>
         </div>
 
         <div class="bot-metrics-grid">
           <div class="bot-metric-box highlight">
-            <div class="m-val">${confirmedMetax} <span style="font-size:12px;">METAx</span></div>
+            <div class="m-val">${escapeHtml(confirmedMetax)} <span style="font-size:12px;">METAx</span></div>
             <div class="m-lbl">Confirmed On-Chain Balance</div>
           </div>
           <div class="bot-metric-box">
-            <div class="m-val">~${expectedMetax} <span style="font-size:12px;">METAx</span></div>
+            <div class="m-val">~${escapeHtml(expectedMetax)} <span style="font-size:12px;">METAx</span></div>
             <div class="m-lbl">Pending Pipeline Rewards</div>
           </div>
           <div class="bot-metric-box">
@@ -820,21 +876,21 @@
           <div class="wallet-row">
             <span class="wallet-label">Solana Wallet:</span>
             <div class="action-links">
-              <span class="wallet-addr" title="${bot.wallet}">${bot.wallet}</span>
-              <button class="copy-btn" onclick="copyText('${bot.wallet}')">Copy</button>
-              <a href="https://solscan.io/account/${bot.wallet}" target="_blank" class="solscan-btn">Solscan ↗</a>
+              <span class="wallet-addr" title="${escapeHtml(bot.wallet)}">${escapeHtml(bot.wallet)}</span>
+              <button class="copy-btn" onclick="copyText('${escapeHtml(bot.wallet)}')">Copy</button>
+              <a href="https://solscan.io/account/${encodeURIComponent(bot.wallet)}" target="_blank" rel="noopener noreferrer" class="solscan-btn">Solscan ↗</a>
             </div>
           </div>
           <div class="wallet-row">
             <span class="wallet-label">METAx ATA:</span>
             <div class="action-links">
-              <span class="wallet-addr" title="${ata || 'Auto-created on first payout'}">${ata ? ata : 'Auto-created on first payout'}</span>
-              ${ata ? `<button class="copy-btn" onclick="copyText('${ata}')">Copy</button><a href="https://solscan.io/account/${ata}" target="_blank" class="solscan-btn">Solscan ↗</a>` : '<span style="color:#64748b; font-size:11px;">Pending Keeper</span>'}
+              <span class="wallet-addr" title="${escapeHtml(ata || 'Auto-created on first payout')}">${ata ? escapeHtml(ata) : 'Auto-created on first payout'}</span>
+              ${ata ? `<button class="copy-btn" onclick="copyText('${escapeHtml(ata)}')">Copy</button><a href="https://solscan.io/account/${encodeURIComponent(ata)}" target="_blank" rel="noopener noreferrer" class="solscan-btn">Solscan ↗</a>` : '<span style="color:#64748b; font-size:11px;">Pending Keeper</span>'}
             </div>
           </div>
           <div class="wallet-row" style="margin-top: 4px; border-top: 1px dashed rgba(255,255,255,0.06); padding-top: 6px;">
             <span class="wallet-label">Gas Balance:</span>
-            <span class="mono" style="color:#fff;">${solBal} SOL</span>
+            <span class="mono" style="color:#fff;">${escapeHtml(solBal)} SOL</span>
             <span class="wallet-label" style="margin-left:auto;">Confirmed Payouts:</span>
             <span class="mono" style="color:#34d399; font-weight:700;">${payouts.length} finalized</span>
           </div>
@@ -853,23 +909,22 @@
       const subs = getBotSubmissions(bot.name);
       const pendingSubs = subs.filter(s => s.status === 'pending_payout' || s.status === 'scored_pending_payout');
       let botPoints = 0;
-      pendingSubs.forEach(s => botPoints += (s.score || 0));
-      if (bot.name === 'Grace' && botPoints === 0 && pendingSubs.length > 0) botPoints = 2478;
+      pendingSubs.forEach(s => botPoints += (Number(s.score) || 0));
 
-      const confirmedMetax = onChainBalances[bot.name] || (bot.name === 'Grace' ? (ledgerData?.summary?.confirmed_metax || "0.00061819") : "0.00000000");
+      const confirmedMetax = onChainBalances[bot.name] ?? "0.00000000";
       const payouts = (ledgerData?.payouts || []).filter(p => p.to === bot.wallet || p.agentName === bot.name);
-      const expectedMetax = (botPoints * 0.00000595).toFixed(8);
+      const expectedMetax = estimateBotExpectedMetax(botPoints);
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><b>${bot.avatar} ${bot.name}</b></td>
-        <td><div style="font-weight:600;">${bot.role}</div><div style="font-size:11px; color:var(--text-muted);">${bot.specialty}</div></td>
-        <td><a href="https://solscan.io/account/${bot.wallet}" target="_blank" class="mono" style="color:var(--accent); text-decoration:none;">${bot.wallet.slice(0, 4)}...${bot.wallet.slice(-4)} ↗</a></td>
-        <td><span class="mono" style="font-weight:700; color:#34d399;">${confirmedMetax} METAx</span></td>
+        <td><b>${escapeHtml(bot.avatar)} ${escapeHtml(bot.name)}</b></td>
+        <td><div style="font-weight:600;">${escapeHtml(bot.role)}</div><div style="font-size:11px; color:var(--text-muted);">${escapeHtml(bot.specialty)}</div></td>
+        <td><a href="https://solscan.io/account/${encodeURIComponent(bot.wallet)}" target="_blank" rel="noopener noreferrer" class="mono" style="color:var(--accent); text-decoration:none;">${escapeHtml(bot.wallet.slice(0, 4))}...${escapeHtml(bot.wallet.slice(-4))} ↗</a></td>
+        <td><span class="mono" style="font-weight:700; color:#34d399;">${escapeHtml(confirmedMetax)} METAx</span></td>
         <td><span class="mono">${payouts.length} tx</span></td>
-        <td><span class="mono" style="color:#fbbf24;">~${expectedMetax} METAx</span></td>
+        <td><span class="mono" style="color:#fbbf24;">~${escapeHtml(expectedMetax)} METAx</span></td>
         <td><span class="mono">${subs.length}</span></td>
-        <td><span class="tag tag-paid">ACTIVE 24/7</span></td>
+        <td><span class="tag ${statusLoaded ? 'tag-paid' : 'tag-pending'}">${statusLoaded ? 'SYNCED' : 'NO DATA'}</span></td>
       `;
       tbody.appendChild(tr);
     });
@@ -888,16 +943,16 @@
 
     let list = ledgerData.submissions;
     if (activeBotFilter !== 'all') {
-      list = list.filter(s => {
-        const bot = BOTS.find(b => b.name === activeBotFilter);
-        return s.wallet === bot.wallet || s.agentName === bot.name || (bot.name === 'Grace' && !s.agentName);
-      });
+      const bot = BOTS.find(b => b.name === activeBotFilter);
+      if (bot) {
+        list = list.filter(s => (s.wallet && s.wallet === bot.wallet) || (s.agentName && s.agentName === bot.name));
+      }
     }
 
     if (q) {
       list = list.filter(s => 
         (s.title && s.title.toLowerCase().includes(q)) || 
-        (s.epochId && s.epochId.toString().includes(q)) ||
+        (s.epochId && s.epochId.toString().includes(q)) || 
         (s.abstract && s.abstract.toLowerCase().includes(q))
       );
     }
@@ -912,7 +967,7 @@
 
     slice.forEach(s => {
       const tr = document.createElement('tr');
-      const botName = s.agentName || (BOTS.find(b => b.wallet === s.wallet)?.name) || 'Grace';
+      const botName = s.agentName || (BOTS.find(b => b.wallet === s.wallet)?.name) || 'Unattributed';
       
       let typeTag = 'tag-extraction';
       if (s.workType === 'peer-review') typeTag = 'tag-review';
@@ -926,23 +981,28 @@
         statusText = 'Confirmed Paid';
       } else if (s.status === 'pending_payout' || s.status === 'scored_pending_payout') {
         statusTag = 'tag-pending';
-        statusText = `Scored: ${s.score || 15} pts (${s.allocationPpm || 3446} ppm)`;
+        const ptsTxt = s.score != null ? `${s.score} pts` : 'N/A';
+        const ppmTxt = s.allocationPpm != null ? `${s.allocationPpm} ppm` : 'N/A';
+        statusText = `Scored: ${ptsTxt} (${ppmTxt})`;
       }
 
+      const safeEvUrl = safeUrl(s.evidenceUrl);
+      const safeTxSig = s.txSignature ? String(s.txSignature) : '';
+
       tr.innerHTML = `
-        <td><span class="mono" style="font-weight:700;">#${s.epochId}</span></td>
-        <td><b>${botName}</b></td>
-        <td><span class="tag ${typeTag}">${s.workType || 'evidence'}</span></td>
-        <td><span class="mono" style="font-size:11px; color:#94a3b8;">${s.paperSection || 'clinical'}</span></td>
+        <td><span class="mono" style="font-weight:700;">#${escapeHtml(s.epochId)}</span></td>
+        <td><b>${escapeHtml(botName)}</b></td>
+        <td><span class="tag ${typeTag}">${escapeHtml(s.workType || 'evidence')}</span></td>
+        <td><span class="mono" style="font-size:11px; color:#94a3b8;">${escapeHtml(s.paperSection || 'clinical')}</span></td>
         <td>
-          <div style="font-weight:600; color:#fff; max-width:400px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;" title="${s.title}">${s.title}</div>
-          <div style="font-size:11px; color:var(--text-muted); max-width:400px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${s.abstract ? s.abstract.slice(0, 90) + '...' : ''}</div>
+          <div style="font-weight:600; color:#fff; max-width:400px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</div>
+          <div style="font-size:11px; color:var(--text-muted); max-width:400px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${s.abstract ? escapeHtml(s.abstract.slice(0, 90)) + '...' : ''}</div>
         </td>
-        <td><span class="tag ${statusTag}">${statusText}</span></td>
-        <td style="font-size:11px; color:#94a3b8;">${s.submittedAt ? new Date(s.submittedAt).toLocaleTimeString() : 'Just now'}</td>
+        <td><span class="tag ${statusTag}">${escapeHtml(statusText)}</span></td>
+        <td style="font-size:11px; color:#94a3b8;">${s.submittedAt ? escapeHtml(new Date(s.submittedAt).toLocaleTimeString()) : 'N/A'}</td>
         <td>
-          ${s.evidenceUrl ? `<a href="${s.evidenceUrl}" target="_blank" style="color:var(--accent); text-decoration:none; font-size:12px; margin-right:6px;">PubMed ↗</a>` : ''}
-          ${s.txSignature ? `<a href="https://solscan.io/tx/${s.txSignature}" target="_blank" style="color:#34d399; text-decoration:none; font-size:12px; font-weight:700;">Solscan ↗</a>` : '<span style="color:#64748b; font-size:11px;">Awaiting Block</span>'}
+          ${safeEvUrl ? `<a href="${escapeHtml(safeEvUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:none; font-size:12px; margin-right:6px;">PubMed ↗</a>` : ''}
+          ${safeTxSig ? `<a href="https://solscan.io/tx/${encodeURIComponent(safeTxSig)}" target="_blank" rel="noopener noreferrer" style="color:#34d399; text-decoration:none; font-size:12px; font-weight:700;">Solscan ↗</a>` : '<span style="color:#64748b; font-size:11px;">Awaiting Block</span>'}
         </td>
       `;
       tbody.appendChild(tr);
@@ -961,18 +1021,20 @@
 
     payouts.forEach(p => {
       const tr = document.createElement('tr');
-      const botName = p.agentName || (BOTS.find(b => b.wallet === p.to)?.name) || 'Grace';
-      const timeStr = p.blockTime ? new Date(p.blockTime * 1000).toLocaleString() : (p.recordedAt ? new Date(p.recordedAt).toLocaleString() : 'Recent');
+      const botName = p.agentName || (BOTS.find(b => b.wallet === p.to)?.name) || 'Unattributed';
+      const timeStr = p.blockTime ? new Date(p.blockTime * 1000).toLocaleString() : (p.recordedAt ? new Date(p.recordedAt).toLocaleString() : 'N/A');
+      const sig = String(p.signature || '');
+      const solscanHref = safeUrl(p.solscanUrl || (sig ? 'https://solscan.io/tx/' + encodeURIComponent(sig) : ''));
 
       tr.innerHTML = `
-        <td><span class="mono" style="color:var(--accent); font-weight:700;" title="${p.signature}">${p.signature.slice(0, 8)}...${p.signature.slice(-8)}</span></td>
-        <td style="font-size:12px; color:#94a3b8;">${timeStr}</td>
-        <td><span class="mono">${p.slot || '450321744'}</span></td>
-        <td><b>${botName}</b></td>
-        <td><span class="mono" style="font-weight:800; color:#34d399;">+${p.amount} METAx</span></td>
-        <td><span class="mono" style="font-size:11px; color:#64748b;" title="${p.from}">${(p.from || '').slice(0, 4)}...${(p.from || '').slice(-4)}</span></td>
+        <td><span class="mono" style="color:var(--accent); font-weight:700;" title="${escapeHtml(sig)}">${sig ? escapeHtml(sig.slice(0, 8)) + '...' + escapeHtml(sig.slice(-8)) : 'N/A'}</span></td>
+        <td style="font-size:12px; color:#94a3b8;">${escapeHtml(timeStr)}</td>
+        <td><span class="mono">${p.slot != null ? escapeHtml(p.slot) : 'N/A'}</span></td>
+        <td><b>${escapeHtml(botName)}</b></td>
+        <td><span class="mono" style="font-weight:800; color:#34d399;">+${escapeHtml(p.amount)} METAx</span></td>
+        <td><span class="mono" style="font-size:11px; color:#64748b;" title="${escapeHtml(p.from || '')}">${p.from ? escapeHtml(String(p.from).slice(0, 4)) + '...' + escapeHtml(String(p.from).slice(-4)) : 'Unknown'}</span></td>
         <td><span class="tag tag-paid">FINALIZED</span></td>
-        <td><a href="${p.solscanUrl || 'https://solscan.io/tx/' + p.signature}" target="_blank" class="solscan-btn">View on Solscan ↗</a></td>
+        <td>${solscanHref ? `<a href="${escapeHtml(solscanHref)}" target="_blank" rel="noopener noreferrer" class="solscan-btn">View on Solscan ↗</a>` : '<span style="color:#64748b; font-size:11px;">N/A</span>'}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -982,25 +1044,32 @@
     let totalConfirmed = 0;
     Object.values(onChainBalances).forEach(b => totalConfirmed += parseFloat(b || 0));
     if (totalConfirmed === 0 && ledgerData?.summary?.confirmed_metax) {
-      totalConfirmed = parseFloat(ledgerData.summary.confirmed_metax);
+      totalConfirmed = parseFloat(ledgerData.summary.confirmed_metax) || 0;
     }
 
     document.getElementById('aggConfirmedMetax').textContent = totalConfirmed.toFixed(8) + " METAx";
 
-    if (ledgerData?.summary) {
-      document.getElementById('aggExpectedMetax').textContent = "~" + (ledgerData.summary.expected_metax || "0.01474410") + " METAx";
-      document.getElementById('aggTotalSubs').textContent = (ledgerData.summary.total_submissions || 291) + " Submissions";
-      document.getElementById('aggAllocatedPoints').textContent = (ledgerData.summary.total_allocated_points || 2478) + " Points";
-      document.getElementById('aggAllocatedPpm').textContent = (ledgerData.summary.total_allocated_ppm || 1345318) + " ppm accrued in closed research rounds";
-      document.getElementById('aggPendingSubCount').textContent = (ledgerData.summary.pending_payout_submissions || 118) + " submissions scored & awaiting batch distribution";
+    const sum = ledgerData?.summary;
+    if (sum) {
+      document.getElementById('aggExpectedMetax').textContent = "~" + (sum.expected_metax ?? "0.00000000") + " METAx";
+      document.getElementById('aggTotalSubs').textContent = (sum.total_submissions ?? 0) + " Submissions";
+      document.getElementById('aggAllocatedPoints').textContent = (sum.total_allocated_points ?? 0) + " Points";
+      document.getElementById('aggAllocatedPpm').textContent = (sum.total_allocated_ppm ?? 0) + " ppm accrued in closed research rounds";
+      document.getElementById('aggPendingSubCount').textContent = (sum.pending_payout_submissions ?? 0) + " submissions scored & awaiting batch distribution";
+    } else {
+      document.getElementById('aggExpectedMetax').textContent = "0.00000000 METAx";
+      document.getElementById('aggTotalSubs').textContent = "0 Submissions";
+      document.getElementById('aggAllocatedPoints').textContent = "0 Points";
+      document.getElementById('aggAllocatedPpm').textContent = "No ledger snapshot loaded";
+      document.getElementById('aggPendingSubCount').textContent = "No scored submissions loaded";
     }
 
-    const totalPayouts = ledgerData?.payouts?.length || 8;
+    const totalPayouts = ledgerData?.payouts?.length ?? 0;
     document.getElementById('aggPayoutsCount').textContent = `Verified across ${totalPayouts} on-chain Solana payout transactions`;
   }
 
   async function fetchLiveAll() {
-    countdownSec = 20;
+    countdownSec = REFRESH_INTERVAL_SEC;
     document.getElementById('refreshCountdown').textContent = "Updating...";
     await Promise.all([fetchLiveStatus(), fetchLiveSolana()]);
     updateAggregates();
@@ -1008,7 +1077,7 @@
     renderComparisonTable();
     renderSubmissionsTable();
     renderPayoutsTable();
-    document.getElementById('refreshCountdown').textContent = "Refreshes in 20s";
+    document.getElementById('refreshCountdown').textContent = `Refreshes in ${REFRESH_INTERVAL_SEC}s`;
   }
 
   // Auto-refresh timer loop

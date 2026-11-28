@@ -985,13 +985,18 @@ let state = JSON.parse(localStorage.getItem('daniel-mission-v2') || 'null') || {
   sessions: {},
   debriefs: {},
   launched: false,
-  bestStreak: 0
+  bestStreak: 0,
+  lastLogDate: null
 };
+
+function escapeHtml(str) {
+  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 
 function save() { localStorage.setItem('daniel-mission-v2', JSON.stringify(state)); }
 
 function getDayState(n) {
-  if (!state.days[n]) state.days[n] = { mathHrs: 0, archHrs: 0 };
+  if (!state.days[n]) state.days[n] = { mathHrs: 0, archHrs: 0, restDone: false };
   return state.days[n];
 }
 
@@ -1010,7 +1015,7 @@ function getDayPct(n) {
   const d = getDayState(n);
   const dd = DAYS_DATA[n - 1];
   const planned = dd.mathPlanned + dd.archPlanned;
-  if (planned === 0) return d.mathHrs > 0 || d.archHrs > 0 ? 100 : 100;
+  if (planned === 0) return d.restDone ? 100 : 0;
   return Math.min(100, Math.round(((d.mathHrs + d.archHrs) / planned) * 100));
 }
 
@@ -1081,19 +1086,35 @@ function getEarnedPatches() {
 }
 
 function getMaydayDays() {
-  let lastActive = 0;
+  if (state.lastLogDate) {
+    const last = new Date(state.lastLogDate + 'T00:00:00');
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diff = Math.floor((today - last) / 86400000);
+    return Math.max(0, diff);
+  }
+  let firstActive = 0, lastActive = 0;
   for (let i = 1; i <= 14; i++) {
     const d = getDayState(i);
-    if (d.mathHrs > 0 || d.archHrs > 0) lastActive = i;
+    if (d.mathHrs > 0 || d.archHrs > 0 || d.restDone) {
+      if (firstActive === 0) firstActive = i;
+      lastActive = i;
+    }
   }
   if (lastActive === 0) return 0;
-  let gap = 0;
-  for (let i = lastActive + 1; i <= 14; i++) {
+  let maxGap = 0, curGap = 0;
+  for (let i = firstActive; i <= lastActive; i++) {
     const d = getDayState(i);
-    if (d.mathHrs === 0 && d.archHrs === 0) gap++;
-    else break;
+    const dd = DAYS_DATA[i - 1];
+    if (dd.mathPlanned === 0 && dd.archPlanned === 0) continue;
+    if (d.mathHrs === 0 && d.archHrs === 0) {
+      curGap++;
+      if (curGap > maxGap) maxGap = curGap;
+    } else {
+      curGap = 0;
+    }
   }
-  return gap;
+  return maxGap;
 }
 
 function buildDays() {
@@ -1153,7 +1174,7 @@ function buildDays() {
       '</div>';
     }
     if (dd.mathPlanned === 0 && dd.archPlanned === 0) {
-      html += '<div class="log-row"><label>REST DAY</label><span class="log-unit">No hours required. Mark when rested.</span></div>';
+      html += '<div class="log-row"><label>REST DAY</label><label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="rest-' + n + '"' + (d.restDone ? ' checked' : '') + ' onchange="toggleRestDay(' + n + ',this.checked)"> Mark Rest Day Complete</label></div>';
     }
 
     html += '<div class="day-progress">' +
@@ -1179,7 +1200,7 @@ function buildDays() {
 
     html += '<div class="debrief">' +
       '<div class="debrief-label">COMMS LOG // MISSION DEBRIEF</div>' +
-      '<textarea class="debrief-input" id="debrief-' + n + '" placeholder="What did you learn today? (transmission to Mission Control)" onchange="saveDebrief(' + n + ',this.value)">' + (state.debriefs[n] || '') + '</textarea>' +
+      '<textarea class="debrief-input" id="debrief-' + n + '" placeholder="What did you learn today? (transmission to Mission Control)" onchange="saveDebrief(' + n + ',this.value)">' + escapeHtml(state.debriefs[n] || '') + '</textarea>' +
     '</div>';
 
     var achievement = getAchievementText(n);
@@ -1210,11 +1231,25 @@ function getAchievementText(n) {
   return parts.length > 0 ? parts.join(' // ') : null;
 }
 
+function touchLogDate() {
+  var now = new Date();
+  state.lastLogDate = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+}
+
+function toggleRestDay(n, checked) {
+  var d = getDayState(n);
+  d.restDone = !!checked;
+  if (checked) touchLogDate();
+  save();
+  updateAll();
+}
+
 function logHours(n, type, val) {
   var d = getDayState(n);
-  var v = parseFloat(val) || 0;
+  var v = Math.max(0, parseFloat(val) || 0);
   if (type === 'math') d.mathHrs = v;
   else d.archHrs = v;
+  if (v > 0) touchLogDate();
   save();
   updateAll();
 }
@@ -1226,9 +1261,27 @@ function addSession(n) {
   var d = getDayState(n);
   var dd = DAYS_DATA[n - 1];
   var subject = dd.mathPlanned > 0 && (d.mathHrs <= d.archHrs || dd.archPlanned === 0) ? 'math' : 'arch';
-  state.sessions[n].push({ time: time, subject: subject, hrs: 0.5 });
+  var entry = { time: time, subject: subject, hrs: 0.5 };
+  state.sessions[n].push(entry);
+  if (subject === 'math') {
+    d.mathHrs = Math.round(((d.mathHrs || 0) + 0.5) * 10) / 10;
+    var mathInput = document.getElementById('math-' + n);
+    if (mathInput) mathInput.value = d.mathHrs;
+  } else {
+    d.archHrs = Math.round(((d.archHrs || 0) + 0.5) * 10) / 10;
+    var archInput = document.getElementById('arch-' + n);
+    if (archInput) archInput.value = d.archHrs;
+  }
+  touchLogDate();
   save();
-  buildDays();
+  var listEl = document.getElementById('sessions-' + n);
+  if (listEl) {
+    var row = document.createElement('div');
+    row.className = 'session-entry';
+    row.innerHTML = '<span class="se-time">' + escapeHtml(entry.time) + '</span><span class="se-subject ' + entry.subject + '">' + entry.subject.toUpperCase() + '</span><span>' + entry.hrs + 'h</span>';
+    listEl.appendChild(row);
+  }
+  updateAll();
 }
 
 function saveDebrief(n, val) {
