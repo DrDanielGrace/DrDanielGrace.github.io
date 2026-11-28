@@ -279,12 +279,12 @@ var countries={
 };
 
 function getRegion(lat,lon){
-  if(lat>15&&lat<72&&lon>-30&&lon<50)return'Europe';
+  if(lat>35&&lat<72&&lon>-25&&lon<45)return'Europe';
   if(lat>5&&lat<85&&lon>-170&&lon<-50)return'North America';
-  if(lat>-50&&lat<55&&lon>50&&lon<180)return'Asia';
-  if(lat>-40&&lat<38&&lon>-20&&lon<55)return'Africa';
   if(lat>-60&&lat<15&&lon>-85&&lon<-30)return'South America';
-  if(lat>10&&lat<45&&lon>30&&lon<65)return'Middle East';
+  if(lat>12&&lat<42&&lon>34&&lon<65)return'Middle East';
+  if(lat>-40&&lat<=35&&lon>-20&&lon<52)return'Africa';
+  if(lat>-50&&lat<55&&lon>50&&lon<180)return'Asia';
   return'Europe';
 }
 
@@ -360,15 +360,16 @@ function trackFlights(){
     var timeout=setTimeout(function(){controller.abort();},5000);
 
     fetch('https://opensky-network.org/api/states/all?lamin='+bb[0]+'&lamax='+bb[1]+'&lomin='+bb[2]+'&lomax='+bb[3],{signal:controller.signal})
-    .then(function(res){clearTimeout(timeout);return res.json();})
+    .then(function(res){
+      clearTimeout(timeout);
+      if(!res.ok)throw new Error('OpenSky HTTP '+res.status);
+      return res.json();
+    })
     .then(function(flightData){
       btn.disabled=false;
-      if(!flightData||!flightData.states||flightData.states.length===0){
-        // API worked but no flights - show simulated
-        var simFlights=generateFlights(lat,lon,bbSize);
-        document.getElementById('output-code').textContent=buildOutput(simFlights,displayName,true);
+      if(!flightData||!Array.isArray(flightData.states)||flightData.states.length===0){
+        document.getElementById('output-code').textContent=buildOutput([],displayName,false)+'\nNo live aircraft currently detected in this airspace.';
         showPanel('demo-output');
-        document.getElementById('sim-notice').style.display='block';
         return;
       }
       // Real data!

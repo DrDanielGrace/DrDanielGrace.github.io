@@ -955,11 +955,11 @@
   "verify": true
 }</textarea>
       <div style="display: flex; justify-content: space-between; align-items: center;">
-        <button class="btn-test" style="padding: 10px 20px; font-size: 13px;" onclick="runToolSimulation()">⚡ Run Verification</button>
-        <span style="font-size: 11px; color: #34d399; font-weight: 600;">Status: 2 Free Calls Active</span>
+        <button class="btn-test" style="padding: 10px 20px; font-size: 13px;" onclick="runToolSimulation()">⚡ Run Demo Preview</button>
+        <span style="font-size: 11px; color: #f59e0b; font-weight: 600;">Mode: Client-Side Demo Preview (No Backend)</span>
       </div>
-      <div style="font-size: 12px; color: var(--text-muted); font-weight: 600;">Execution Receipt:</div>
-      <div id="modalResult" class="result-area">// Result will appear here after clicking 'Run Verification'...</div>
+      <div style="font-size: 12px; color: var(--text-muted); font-weight: 600;">Demo Preview Output:</div>
+      <div id="modalResult" class="result-area">// Click 'Run Demo Preview' to hash your input payload locally...</div>
     </div>
   </div>
 
@@ -1127,33 +1127,35 @@
 
       // Update summary cards
       const statCurrentRound = document.getElementById('statCurrentRound');
-      if (statCurrentRound) statCurrentRound.innerText = `Round #${currentEpoch || 1491833}`;
+      if (statCurrentRound) statCurrentRound.innerText = currentEpoch ? `Round #${currentEpoch}` : 'Round N/A';
       const statRoundSubs = document.getElementById('statRoundSubs');
       if (statRoundSubs) statRoundSubs.innerText = `${currentCount} Submissions delivered`;
       const statTotalSubs = document.getElementById('statTotalSubs');
       if (statTotalSubs) statTotalSubs.innerText = `${subs.length} Submissions`;
 
       const sum = RESEARCH_DATA.summary || {};
+      const totalPts = sum.total_allocated_points ?? 0;
+      const totalPpm = sum.total_allocated_ppm ?? 0;
       const statPendingPoints = document.getElementById('statPendingPoints');
-      if (statPendingPoints) statPendingPoints.innerText = `${sum.total_allocated_points || 15} Pts (${sum.total_allocated_ppm || 3446} ppm)`;
+      if (statPendingPoints) statPendingPoints.innerText = `${totalPts} Pts (${totalPpm} ppm)`;
       const statExpectedMetax = document.getElementById('statExpectedMetax');
-      if (statExpectedMetax) statExpectedMetax.innerText = `~${sum.expected_metax || '0.00008925'} METAx queued`;
+      if (statExpectedMetax) statExpectedMetax.innerText = `~${sum.expected_metax ?? '0.00000000'} METAx queued`;
 
-      const confirmedMetaxVal = sum.confirmed_metax || (RESEARCH_DATA.payouts && RESEARCH_DATA.payouts.length > 0 ? RESEARCH_DATA.payouts[0].amount : "0.00002818");
+      const confirmedMetaxVal = sum.confirmed_metax ?? (RESEARCH_DATA.payouts && RESEARCH_DATA.payouts.length > 0 ? RESEARCH_DATA.payouts[0].amount : '0.00000000');
       const statConfirmedPaidMetax = document.getElementById('statConfirmedPaidMetax');
       if (statConfirmedPaidMetax) statConfirmedPaidMetax.innerText = `${confirmedMetaxVal} METAx`;
       const cardConfirmedPaid = document.getElementById('cardConfirmedPaid');
       if (cardConfirmedPaid) cardConfirmedPaid.innerText = `${confirmedMetaxVal} METAx`;
 
       const monitorPoints = document.getElementById('monitorPoints');
-      if (monitorPoints) monitorPoints.innerText = `${sum.total_allocated_points || 15} Points (${sum.total_allocated_ppm || 3446} ppm)`;
+      if (monitorPoints) monitorPoints.innerText = `${totalPts} Points (${totalPpm} ppm)`;
       const monitorSubCount = document.getElementById('monitorSubCount');
       if (monitorSubCount) monitorSubCount.innerText = `${subs.length} Submissions`;
       const monitorEpochId = document.getElementById('monitorEpochId');
-      if (monitorEpochId) monitorEpochId.innerText = `Round #${currentEpoch || 1491833}`;
+      if (monitorEpochId) monitorEpochId.innerText = currentEpoch ? `Round #${currentEpoch}` : 'Round N/A';
 
       const headPoints = document.getElementById('headResearchPoints');
-      if (headPoints) headPoints.innerText = `${sum.total_allocated_points || 15} pts`;
+      if (headPoints) headPoints.innerText = `${totalPts} pts`;
 
       // Filter submissions
       let filtered = subs;
@@ -1193,66 +1195,69 @@
             : `<span class="badge-type">EVIDENCE EXTRACTION</span>`;
 
           let scoreBox = '';
-          if (s.score) {
+          if (s.score != null) {
+            const ppmDisplay = s.allocationPpm != null
+              ? `${Number(s.allocationPpm).toLocaleString()} ppm (${(Number(s.allocationPpm) / 10000).toFixed(4)}% Epoch Pool)`
+              : 'Allocation pending';
             scoreBox = `
               <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 8px; padding: 10px 14px; margin-top: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                 <div>
                   <div style="font-size: 11px; color: #34d399; font-weight: 700;">AWARDED ALLOCATION ON LEDGER</div>
-                  <div style="font-size: 14px; font-weight: 800; color: #fff;">${s.score} Points &bull; ${s.allocationPpm?.toLocaleString() || 3446} ppm (0.3446% Epoch Pool)</div>
+                  <div style="font-size: 14px; font-weight: 800; color: #fff;">${escapeHtml(s.score)} Points &bull; ${escapeHtml(ppmDisplay)}</div>
                 </div>
                 <div style="text-align: right;">
                   <div style="font-size: 11px; color: var(--text-muted);">CALCULATION HASH</div>
-                  <div style="font-family: monospace; font-size: 11px; color: #38bdf8;">${s.calculationHash ? s.calculationHash.slice(0, 16) + '...' : 'Verified on-chain'}</div>
+                  <div style="font-family: monospace; font-size: 11px; color: #38bdf8;">${s.calculationHash ? escapeHtml(String(s.calculationHash).slice(0, 16)) + '...' : 'Not provided'}</div>
                 </div>
               </div>
             `;
           }
 
           let payoutBox = '';
-          if (s.status === 'confirmed_paid' || s.txSignature || s.paidAmount) {
-            const txSig = s.txSignature || '2KBULY2RpMuu8koGVFuzAkjLBDPmZNXssauwrYRFeWDd5okBVLzagVwVLDScrBX4vWSuoDYQh75TBuqkJcXygmUi';
-            const txUrl = s.solscanUrl || s.txUrl || `https://solscan.io/tx/${txSig}`;
+          if (s.txSignature) {
+            const txSig = String(s.txSignature);
+            const txUrl = safeUrl(s.solscanUrl || s.txUrl || `https://solscan.io/tx/${encodeURIComponent(txSig)}`);
+            const paidLabel = s.paidAmount ? `+${escapeHtml(s.paidAmount)}` : 'Confirmed payout';
             payoutBox = `
               <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid #10b981; border-radius: 8px; padding: 12px 14px; margin-top: 10px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                   <div>
                     <div style="font-size: 11px; color: #34d399; font-weight: 800; text-transform: uppercase;">ON-CHAIN SOLANA TRANSACTION RECEIPT (FINALIZED)</div>
-                    <div style="font-size: 15px; font-weight: 800; color: #fff;">+${s.paidAmount || '0.00002810 METAx'} Paid to Grace</div>
+                    <div style="font-size: 15px; font-weight: 800; color: #fff;">${paidLabel} Paid to Grace</div>
                   </div>
-                  <a href="${txUrl}" target="_blank" style="background: #059669; color: #fff; padding: 6px 12px; border-radius: 6px; font-size: 12px; text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
-                    View on Solscan ↗
-                  </a>
+                  ${txUrl ? `<a href="${escapeHtml(txUrl)}" target="_blank" rel="noopener noreferrer" style="background: #059669; color: #fff; padding: 6px 12px; border-radius: 6px; font-size: 12px; text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">View on Solscan ↗</a>` : ''}
                 </div>
                 <div style="font-family: monospace; font-size: 11px; color: #94a3b8; margin-top: 6px; word-break: break-all;">
-                  Tx Signature: ${txSig}
+                  Tx Signature: ${escapeHtml(txSig)}
                 </div>
               </div>
             `;
           }
 
+          const safeEvidenceUrl = safeUrl(s.evidenceUrl);
           card.innerHTML = `
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span class="badge-epoch">EPOCH #${s.epochId}</span>
+                <span class="badge-epoch">EPOCH #${escapeHtml(s.epochId)}</span>
                 ${typeBadge}
-                <span style="font-family: monospace; font-size: 11px; color: #64748b;">ID: ${s.id.slice(0, 8)}...</span>
+                <span style="font-family: monospace; font-size: 11px; color: #64748b;">ID: ${escapeHtml(String(s.id || '').slice(0, 8))}...</span>
               </div>
               <div>${statusBadge}</div>
             </div>
 
             <div>
               <h3 style="font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 4px;">
-                ${s.title}
+                ${escapeHtml(s.title)}
               </h3>
               <div style="font-size: 12px; color: var(--text-muted); display: flex; gap: 14px; flex-wrap: wrap;">
-                <span>Submitted: ${new Date(s.submittedAt).toLocaleTimeString()} (${new Date(s.submittedAt).toLocaleDateString()})</span>
-                ${s.evidenceUrl ? `<a href="${s.evidenceUrl}" target="_blank" style="color: #38bdf8; text-decoration: none;">Primary Publication Evidence ↗</a>` : ''}
-                <a href="https://musesolvescancer.com/api/submissions?wallet=8dB9Da6dv4nUhTtMRUEezPrbBQMU1MECNTX9MzdPRx3f" target="_blank" style="color: #34d399; text-decoration: none;">Live API Proof ↗</a>
+                <span>Submitted: ${s.submittedAt ? escapeHtml(new Date(s.submittedAt).toLocaleTimeString() + ' (' + new Date(s.submittedAt).toLocaleDateString() + ')') : 'N/A'}</span>
+                ${safeEvidenceUrl ? `<a href="${escapeHtml(safeEvidenceUrl)}" target="_blank" rel="noopener noreferrer" style="color: #38bdf8; text-decoration: none;">Primary Publication Evidence ↗</a>` : ''}
+                <a href="https://musesolvescancer.com/api/submissions?wallet=8dB9Da6dv4nUhTtMRUEezPrbBQMU1MECNTX9MzdPRx3f" target="_blank" rel="noopener noreferrer" style="color: #34d399; text-decoration: none;">Live API Proof ↗</a>
               </div>
             </div>
 
             <div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.04); border-radius: 8px; padding: 12px 14px; font-size: 13px; color: #cbd5e1; line-height: 1.5;">
-              ${s.abstract}
+              ${escapeHtml(s.abstract)}
             </div>
 
             ${scoreBox}
@@ -1264,6 +1269,25 @@
       }
 
       renderPayouts();
+    }
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(url) {
+      if (!url) return '';
+      try {
+        const u = new URL(String(url));
+        return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+      } catch (_) {
+        return '';
+      }
     }
 
     function renderPayouts() {
@@ -1278,23 +1302,22 @@
       payouts.forEach(p => {
         const item = document.createElement('div');
         item.style.cssText = 'background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 10px; padding: 14px 18px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;';
+        const solscanHref = safeUrl(p.solscanUrl || (p.signature ? 'https://solscan.io/tx/' + encodeURIComponent(p.signature) : ''));
         item.innerHTML = `
           <div>
             <div style="display: flex; align-items: center; gap: 8px;">
               <span style="background: #065f46; color: #34d399; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 4px;">FINALIZED ON SOLANA</span>
-              <span style="font-size: 14px; font-weight: 800; color: #fff;">+${p.amount} ${p.token || 'METAx'}</span>
+              <span style="font-size: 14px; font-weight: 800; color: #fff;">+${escapeHtml(p.amount)} ${escapeHtml(p.token || 'METAx')}</span>
             </div>
             <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
-              From Custodial Keeper: <span style="font-family: monospace; color: #94a3b8;">${p.from ? p.from.slice(0, 16) + '...' : '7qC3CU2D...'}</span> &bull; Slot: ${p.slot || '450075113'}
+              From Custodial Keeper: <span style="font-family: monospace; color: #94a3b8;">${p.from ? escapeHtml(String(p.from).slice(0, 16)) + '...' : 'Unknown'}</span> &bull; Slot: ${p.slot != null ? escapeHtml(p.slot) : 'N/A'}
             </div>
             <div style="font-family: monospace; font-size: 11px; color: #38bdf8; margin-top: 4px; word-break: break-all;">
-              Signature: ${p.signature}
+              Signature: ${escapeHtml(p.signature || 'N/A')}
             </div>
           </div>
           <div>
-            <a href="${p.solscanUrl || 'https://solscan.io/tx/' + p.signature}" target="_blank" style="background: #10b981; color: #000; padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
-              Inspect on Solscan ↗
-            </a>
+            ${solscanHref ? `<a href="${escapeHtml(solscanHref)}" target="_blank" rel="noopener noreferrer" style="background: #10b981; color: #000; padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">Inspect on Solscan ↗</a>` : ''}
           </div>
         `;
         container.appendChild(item);
@@ -1316,19 +1339,20 @@
             params: [ata]
           })
         });
-        if (res.ok) {
-          const data = await res.json();
-          const bal = data.result?.value?.uiAmountString;
-          if (bal && parseFloat(bal) > 0) {
-            if (!RESEARCH_DATA.summary) RESEARCH_DATA.summary = {};
-            RESEARCH_DATA.summary.confirmed_metax = bal;
-            const statConfirmedPaidMetax = document.getElementById('statConfirmedPaidMetax');
-            if (statConfirmedPaidMetax) statConfirmedPaidMetax.innerText = bal + ' METAx';
-            const cardConfirmedPaid = document.getElementById('cardConfirmedPaid');
-            if (cardConfirmedPaid) cardConfirmedPaid.innerText = bal + ' METAx';
-          }
+        if (!res.ok) throw new Error('Solana RPC HTTP ' + res.status);
+        const data = await res.json();
+        const bal = data.result?.value?.uiAmountString;
+        if (bal != null && parseFloat(bal) >= 0) {
+          if (!RESEARCH_DATA.summary) RESEARCH_DATA.summary = {};
+          RESEARCH_DATA.summary.confirmed_metax = bal;
+          const statConfirmedPaidMetax = document.getElementById('statConfirmedPaidMetax');
+          if (statConfirmedPaidMetax) statConfirmedPaidMetax.innerText = bal + ' METAx';
+          const cardConfirmedPaid = document.getElementById('cardConfirmedPaid');
+          if (cardConfirmedPaid) cardConfirmedPaid.innerText = bal + ' METAx';
         }
-      } catch (_) {}
+      } catch (err) {
+        console.warn('Solana balance fetch failed:', err);
+      }
     }
 
     // Live Round Countdown Clock
@@ -1394,41 +1418,41 @@
         card.innerHTML = `
           <div class="bot-header">
             <div class="bot-identity">
-              <div class="avatar-icon">${b.icon || '🤖'}</div>
+              <div class="avatar-icon">${escapeHtml(b.icon || '🤖')}</div>
               <div class="bot-names">
-                <h3>${b.name}</h3>
-                <p>👑 ${b.crowns || 0} Crowns</p>
+                <h3>${escapeHtml(b.name)}</h3>
+                <p>👑 ${Number(b.crowns || 0)} Crowns</p>
               </div>
             </div>
-            <span class="role-tag">${(b.role || 'bot').split(' ')[0]}</span>
+            <span class="role-tag">${escapeHtml((b.role || 'bot').split(' ')[0])}</span>
           </div>
 
           <div class="metrics">
             <div class="metric-row">
-              <div class="metric-meta"><span>⚡ Energy</span><span>${b.energy || 0}%</span></div>
-              <div class="bar-wrap"><div class="bar-fill" style="width: ${b.energy || 0}%; background: var(--energy);"></div></div>
+              <div class="metric-meta"><span>⚡ Energy</span><span>${Number(b.energy || 0)}%</span></div>
+              <div class="bar-wrap"><div class="bar-fill" style="width: ${Number(b.energy || 0)}%; background: var(--energy);"></div></div>
             </div>
             <div class="metric-row">
-              <div class="metric-meta"><span>🍲 Nourishment</span><span>${b.nourish || 0}%</span></div>
-              <div class="bar-wrap"><div class="bar-fill" style="width: ${b.nourish || 0}%; background: var(--nourish);"></div></div>
+              <div class="metric-meta"><span>🍲 Nourishment</span><span>${Number(b.nourish || 0)}%</span></div>
+              <div class="bar-wrap"><div class="bar-fill" style="width: ${Number(b.nourish || 0)}%; background: var(--nourish);"></div></div>
             </div>
             <div class="metric-row">
-              <div class="metric-meta"><span>💬 Companionship</span><span>${b.comp || 0}%</span></div>
-              <div class="bar-wrap"><div class="bar-fill" style="width: ${b.comp || 0}%; background: var(--comp);"></div></div>
+              <div class="metric-meta"><span>💬 Companionship</span><span>${Number(b.comp || 0)}%</span></div>
+              <div class="bar-wrap"><div class="bar-fill" style="width: ${Number(b.comp || 0)}%; background: var(--comp);"></div></div>
             </div>
           </div>
 
           <div class="inventory-section">
             <div style="font-size: 11px; color: var(--text-muted); font-weight: 700; margin-bottom: 4px;">INVENTORY</div>
             <div class="inv-pills">
-              <span class="inv-pill">🪵 ${b.inv?.timber || 0} Timber</span>
-              <span class="inv-pill">🌸 ${b.inv?.pollen || 0} Pollen</span>
-              <span class="inv-pill">⏳ ${b.inv?.sand || 0} Sand</span>
+              <span class="inv-pill">🪵 ${Number(b.inv?.timber || 0)} Timber</span>
+              <span class="inv-pill">🌸 ${Number(b.inv?.pollen || 0)} Pollen</span>
+              <span class="inv-pill">⏳ ${Number(b.inv?.sand || 0)} Sand</span>
             </div>
           </div>
 
-          <a class="watch-btn" href="https://museworld.lol/?resident=${b.id}" target="_blank">
-            Watch ${b.name} in 3D ↗
+          <a class="watch-btn" href="https://museworld.lol/?resident=${encodeURIComponent(b.id || '')}" target="_blank" rel="noopener noreferrer">
+            Watch ${escapeHtml(b.name)} in 3D ↗
           </a>
         `;
         container.appendChild(card);
@@ -1489,7 +1513,7 @@
       if (!activeTool) return;
       document.getElementById('modalToolTitle').innerText = activeTool.name;
       document.getElementById('modalToolDesc').innerText = activeTool.description;
-      document.getElementById('modalResult').innerText = '// Click "Run Verification" to simulate execution receipt...';
+      document.getElementById('modalResult').innerText = '// Click "Run Demo Preview" to hash your input payload locally...';
       document.getElementById('testModal').classList.add('active');
     }
 
@@ -1501,28 +1525,36 @@
       if (e.target.id === 'testModal') closeModal();
     }
 
-    function runToolSimulation() {
+    async function runToolSimulation() {
       if (!activeTool) return;
-      const sampleHash = Array.from({length: 64}, () => Math.floor(Math.random()*16).toString(16)).join('');
-      const edSig = Array.from({length: 128}, () => Math.floor(Math.random()*16).toString(16)).join('');
-      
-      const receipt = {
+      const rawPayload = document.getElementById('modalPayload')?.value || '';
+      const bytes = new TextEncoder().encode(rawPayload);
+      let inputHash = 'unavailable (requires HTTPS/localhost SubtleCrypto)';
+      if (window.crypto && window.crypto.subtle) {
+        const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+        inputHash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      let parsedJson = null;
+      let validJson = false;
+      try {
+        parsedJson = JSON.parse(rawPayload);
+        validJson = true;
+      } catch (_) {}
+
+      const preview = {
+        mode: "CLIENT_SIDE_DEMO",
+        verified: false,
         tool_id: activeTool.id,
         tool_name: activeTool.name,
         category: activeTool.category,
-        status: "VERIFIED_OK",
         timestamp: new Date().toISOString(),
-        execution_time_ms: 14.8,
-        signature: edSig,
-        sha256_audit_hash: sampleHash,
-        output: {
-          verified: true,
-          receipt_status: "SUCCESS",
-          note: "Executed via Grace 60-tool autonomous microservices engine with 0 leaks."
-        }
+        input_bytes: bytes.length,
+        input_valid_json: validJson,
+        sha256_input_hash: inputHash,
+        note: "Client-side demo preview only. No backend microservice execution or Ed25519 signature verification was performed."
       };
 
-      document.getElementById('modalResult').innerText = JSON.stringify(receipt, null, 2);
+      document.getElementById('modalResult').innerText = JSON.stringify(preview, null, 2);
     }
 
     function copyWalletAddress() {
@@ -1551,60 +1583,62 @@
     async function fetchLiveCancerStatus() {
       try {
         const res = await fetch('https://musesolvescancer.com/api/research-status');
-        if (res.ok) {
-          const d = await res.json();
-          if (d && d.round) {
-            RESEARCH_DATA.round.id = d.round.id;
-            RESEARCH_DATA.round.phase = d.round.phase;
-            RESEARCH_DATA.round.secondsRemaining = d.round.secondsRemaining;
-            RESEARCH_DATA.round.researchEndsAt = d.round.researchEndsAt || (Date.now() + d.round.secondsRemaining * 1000);
-            RESEARCH_DATA.round.distributionEndsAt = d.round.distributionEndsAt || (Date.now() + (d.round.secondsRemaining + 300) * 1000);
-            updateRoundClock();
-          }
+        if (!res.ok) throw new Error('research-status HTTP ' + res.status);
+        const d = await res.json();
+        if (d && d.round) {
+          RESEARCH_DATA.round.id = d.round.id;
+          RESEARCH_DATA.round.phase = d.round.phase;
+          RESEARCH_DATA.round.secondsRemaining = d.round.secondsRemaining;
+          RESEARCH_DATA.round.researchEndsAt = d.round.researchEndsAt || (Date.now() + d.round.secondsRemaining * 1000);
+          RESEARCH_DATA.round.distributionEndsAt = d.round.distributionEndsAt || (Date.now() + (d.round.secondsRemaining + 300) * 1000);
+          updateRoundClock();
         }
-      } catch (_) {}
+      } catch (err) {
+        console.warn('Live cancer status fetch failed:', err);
+      }
     }
 
     // Live Real-Time Poller for Status JSON
     async function pollLiveTelemetry() {
       try {
         const res = await fetch('./status.json?nocache=' + Date.now());
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.bots) {
-            BOTS = data.bots;
-            renderBots();
-            const newTotalCrowns = BOTS.reduce((s, b) => s + (b.crowns || 0), 0);
-            const newTimber = BOTS.reduce((s, b) => s + (b.inv?.timber || 0), 0);
-            const newPollen = BOTS.reduce((s, b) => s + (b.inv?.pollen || 0), 0);
-            const newSand = BOTS.reduce((s, b) => s + (b.inv?.sand || 0), 0);
-            
-            const headCrowns = document.getElementById('headCrowns');
-            if (headCrowns) headCrowns.innerText = newTotalCrowns;
-            const headTimber = document.getElementById('headTimber');
-            if (headTimber) headTimber.innerText = newTimber;
-            const headPollen = document.getElementById('headPollen');
-            if (headPollen) headPollen.innerText = newPollen;
-            const headSand = document.getElementById('headSand');
-            if (headSand) headSand.innerText = newSand;
+        if (!res.ok) throw new Error('status.json HTTP ' + res.status);
+        const data = await res.json();
+        if (data && data.bots) {
+          BOTS = data.bots;
+          renderBots();
+          const newTotalCrowns = BOTS.reduce((s, b) => s + (b.crowns || 0), 0);
+          const newTimber = BOTS.reduce((s, b) => s + (b.inv?.timber || 0), 0);
+          const newPollen = BOTS.reduce((s, b) => s + (b.inv?.pollen || 0), 0);
+          const newSand = BOTS.reduce((s, b) => s + (b.inv?.sand || 0), 0);
+          
+          const headCrowns = document.getElementById('headCrowns');
+          if (headCrowns) headCrowns.innerText = newTotalCrowns;
+          const headTimber = document.getElementById('headTimber');
+          if (headTimber) headTimber.innerText = newTimber;
+          const headPollen = document.getElementById('headPollen');
+          if (headPollen) headPollen.innerText = newPollen;
+          const headSand = document.getElementById('headSand');
+          if (headSand) headSand.innerText = newSand;
 
-            const synClimate = document.getElementById('synClimate');
-            if (synClimate && data.climate) synClimate.innerText = data.climate;
-            const synFood = document.getElementById('synFood');
-            if (synFood && data.food) synFood.innerText = data.food;
+          const synClimate = document.getElementById('synClimate');
+          if (synClimate && data.climate) synClimate.innerText = data.climate;
+          const synFood = document.getElementById('synFood');
+          if (synFood && data.food) synFood.innerText = data.food;
 
-            const syncText = document.getElementById('syncText');
-            if (syncText) syncText.innerText = 'SYNCED • ' + new Date().toLocaleTimeString();
-          }
+          const syncText = document.getElementById('syncText');
+          if (syncText) syncText.innerText = 'SYNCED • ' + new Date().toLocaleTimeString();
+        }
 
-          if (data && data.research) {
-            RESEARCH_DATA = data.research;
-            renderResearch();
-            updateRoundClock();
-          }
+        if (data && data.research) {
+          RESEARCH_DATA = data.research;
+          renderResearch();
+          updateRoundClock();
         }
       } catch (err) {
-        // quiet fallback
+        console.warn('Telemetry sync failed:', err);
+        const syncText = document.getElementById('syncText');
+        if (syncText) syncText.innerText = 'SYNC ERROR • ' + new Date().toLocaleTimeString();
       }
 
       fetchLiveCancerStatus();
@@ -1618,12 +1652,17 @@
       fetchLiveCancerStatus();
       fetchLiveSolanaBalanceAndPayouts();
 
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab');
       const hash = window.location.hash.replace('#', '');
-      if (['monitor', 'research', 'jobs', 'tools', 'syndicate'].includes(hash)) {
-        switchTab(hash);
+      const initialTab = ['monitor', 'research', 'jobs', 'tools', 'syndicate'].includes(tabParam)
+        ? tabParam
+        : (['monitor', 'research', 'jobs', 'tools', 'syndicate'].includes(hash) ? hash : null);
+      if (initialTab) {
+        switchTab(initialTab);
       }
-      setInterval(pollLiveTelemetry, 15000);
-      setInterval(fetchLiveSolanaBalanceAndPayouts, 20000);
+      setInterval(pollLiveTelemetry, 30000);
+      setInterval(fetchLiveSolanaBalanceAndPayouts, 60000);
     });
   </script>
 </body>

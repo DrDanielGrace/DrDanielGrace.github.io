@@ -1,0 +1,15 @@
+# Secrets & environment files
+.env
+.env.*
+*.pem
+*.key
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local tooling & audit output
+node_modules/
+audit_output/
