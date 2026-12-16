@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="0; url=https://creativegrace.tech">
+<link rel="canonical" href="https://creativegrace.tech">
+<title>Page Not Found // Daniel Ayobamidele Grace</title>
+<meta name="description" content="This page has moved to creativegrace.tech. Software Engineer, Aerospace Systems, Lagos, Nigeria.">
+<meta name="robots" content="noindex, follow">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0c12;--surface:#111520;--accent:#00ff41;
+  --text:#e2e8f0;--muted:#64748b;--border:#1a1f2e;
+  --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --mono:'SF Mono','Cascadia Code','Consolas',monospace;
+}
+body{
+  font-family:var(--font);background:var(--bg);color:var(--text);
+  line-height:1.7;-webkit-font-smoothing:antialiased;
+  min-height:100vh;display:flex;align-items:center;justify-content:center;
+}
+body::before{
+  content:'';position:fixed;top:0;left:0;right:0;bottom:0;z-index:-1;pointer-events:none;
+  background-image:
+    linear-gradient(rgba(0,255,65,.03) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,255,65,.03) 1px,transparent 1px);
+  background-size:60px 60px;
+}
+.card{
+  max-width:520px;margin:1.5rem;padding:2.5rem 2rem;text-align:center;
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;
+}
+.brand{font-family:var(--mono);color:var(--accent);font-size:.75rem;letter-spacing:.25em;text-transform:uppercase;margin-bottom:1rem}
+.code{font-family:var(--mono);font-size:2.5rem;font-weight:700;color:var(--accent);line-height:1;margin-bottom:.5rem}
+h1{font-size:1.35rem;font-weight:700;letter-spacing:-.01em;margin-bottom:.5rem}
+.status{color:var(--muted);font-size:.85rem;font-family:var(--mono);margin-bottom:1.75rem}
+.status .cursor{animation:blink .7s step-end infinite;color:var(--accent)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+.links{display:flex;flex-direction:column;gap:.5rem;margin-bottom:1.75rem}
+.links a{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:.6rem 1rem;border:1px solid var(--border);border-radius:4px;
+  color:var(--text);text-decoration:none;font-size:.85rem;
+  transition:border-color .2s,color .2s;
+}
+.links a:hover{border-color:var(--accent);color:var(--accent)}
+.links a .tag{font-family:var(--mono);font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+.links a:hover .tag{color:var(--accent)}
+.profiles{display:flex;justify-content:center;gap:1.25rem;font-family:var(--mono);font-size:.7rem}
+.profiles a{color:var(--muted);text-decoration:none;text-transform:uppercase;letter-spacing:.1em;transition:color .2s}
+.profiles a:hover{color:var(--accent)}
+</style>
+</head>
+<body>
+<main class="card">
+  <p class="brand">Daniel Ayobamidele Grace</p>
+  <p class="code">404</p>
+  <h1>This page has moved</h1>
+  <p class="status">Redirecting to creativegrace.tech<span class="cursor">_</span></p>
+  <nav class="links" aria-label="Primary sites">
+    <a href="https://creativegrace.tech"><span>creativegrace.tech</span><span class="tag">Main site</span></a>
+    <a href="https://aerospace.creativegrace.tech"><span>aerospace.creativegrace.tech</span><span class="tag">Aerospace Command</span></a>
+  </nav>
+  <nav class="profiles" aria-label="Verified profiles">
+    <a href="https://github.com/DrDanielGrace">GitHub</a>
+    <a href="https://www.linkedin.com/in/danielayobamidelegrace/">LinkedIn</a>
+    <a href="https://x.com/DrDanielGrace">X</a>
+  </nav>
+</main>
+<script>
+window.location.replace("https://creativegrace.tech");
+</script>
+</body>
+</html>
