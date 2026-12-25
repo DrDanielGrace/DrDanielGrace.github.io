@@ -1,5 +1,7 @@
 # DrDanielGrace.github.io
 
+![OSS Club · Winter ’27](./oss-club-light.svg)
+
 This GitHub Pages site now redirects to Daniel Grace's current web presence:
 
 - **Main site:** <https://creativegrace.tech>
